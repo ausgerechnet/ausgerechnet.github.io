@@ -9,3 +9,7 @@ __pycache__/
 \#*
 .\#*
 *~
+
+# private album originals and exports (never publish)
+_albums/private/
+immich-*.zip

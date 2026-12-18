@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Private album</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #181b22; --line: #2a2f3a; --text: #e8eaf0; --muted: #9aa3b2;
+    --accent: #6CB7FF; --accent-strong: #4c4cff; --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: Helvetica, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+
+  /* ---------- lock screen ---------- */
+  #lock { min-height: 100vh; display: grid; place-items: center; padding: 24px;
+    background: radial-gradient(1200px 600px at 50% -10%, #1d2a4a 0%, var(--bg) 60%); }
+  .card { width: min(380px, 100%); background: var(--panel); border: 1px solid var(--line);
+    border-radius: 20px; padding: 32px 28px; box-shadow: 0 20px 60px rgba(0,0,0,.45); text-align: center; }
+  .card .icon { width: 56px; height: 56px; margin: 0 auto 16px; border-radius: 50%; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--accent-strong), var(--accent)); }
+  .card h1 { font-size: 1.3rem; margin: 0 0 6px; }
+  .card p { color: var(--muted); margin: 0 0 22px; font-size: .95rem; }
+  .card input[type=password] { width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line);
+    background: #0c0e12; color: var(--text); font-size: 1rem; outline: none; }
+  .card input[type=password]:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(108,183,255,.2); }
+  .card label { display: flex; gap: 8px; align-items: center; justify-content: center; margin: 14px 0 18px;
+    color: var(--muted); font-size: .9rem; cursor: pointer; }
+  .card .go { width: 100%; padding: 12px; border: 0; border-radius: 10px; cursor: pointer; font-weight: 600;
+    background: linear-gradient(135deg, var(--accent-strong), #3b8cff); color: white; }
+  .card .go:disabled { opacity: .6; cursor: wait; }
+  #error { color: #ff8a8a; min-height: 1.4em; margin-top: 12px; font-size: .9rem; }
+  .shake { animation: shake .35s; }
+  @keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+
+  /* ---------- gallery ---------- */
+  header.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px;
+    padding: 14px clamp(12px, 3vw, 32px); background: rgba(15,17,21,.85); backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line); }
+  header.top .titles { flex: 1; min-width: 0; }
+  header.top h1 { margin: 0; font-size: 1.15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header.top .meta { color: var(--muted); font-size: .85rem; }
+  .iconbtn { background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px;
+    cursor: pointer; display: inline-flex; gap: 6px; align-items: center; font-size: .85rem; color: var(--muted); }
+  .iconbtn:hover { color: var(--text); border-color: var(--muted); }
+  main { padding: 8px clamp(8px, 3vw, 32px) 48px; }
+  .subtitle { color: var(--muted); margin: 14px 2px 4px; }
+  .day h2 { font-size: .95rem; font-weight: 600; margin: 22px 2px 10px; color: var(--text); }
+  .row { display: flex; gap: 4px; margin-bottom: 4px; }
+  .tile { position: relative; overflow: hidden; border-radius: 6px; cursor: zoom-in; background: #1b1f27;
+    flex: none; border: 0; padding: 0; }
+  .tile::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 60%, rgba(0,0,0,.35));
+    opacity: 0; transition: opacity .2s; }
+  .tile:hover::after, .tile:focus-visible::after { opacity: 1; }
+  .tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .35s, transform .4s; }
+  .tile img.loaded { opacity: 1; }
+  .tile:hover img { transform: scale(1.03); }
+  .shimmer { position: absolute; inset: 0; background: linear-gradient(100deg, #1b1f27 30%, #232836 50%, #1b1f27 70%);
+    background-size: 200% 100%; animation: shimmer 1.3s infinite linear; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+  footer { color: var(--muted); text-align: center; font-size: .8rem; padding: 24px; }
+
+  /* ---------- viewer ---------- */
+  #viewer { position: fixed; inset: 0; z-index: 20; background: #000; display: flex; flex-direction: column;
+    user-select: none; touch-action: pan-y; }
+  #viewer .bar { position: absolute; left: 0; right: 0; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px;
+    padding: 10px 12px; padding-top: max(10px, env(safe-area-inset-top));
+    background: linear-gradient(rgba(0,0,0,.65), transparent); transition: opacity .25s; }
+  #viewer .bar .count { flex: 1; color: #cfd5df; font-size: .9rem; padding-left: 6px; }
+  #viewer .vbtn { width: 42px; height: 42px; border-radius: 50%; border: 0; background: transparent; cursor: pointer;
+    display: grid; place-items: center; color: #fff; text-decoration: none; }
+  #viewer .vbtn:hover { background: rgba(255,255,255,.12); }
+  #viewer .stage { flex: 1; position: relative; display: grid; place-items: center; overflow: hidden; }
+  #viewer .stage img { max-width: 100%; max-height: 100%; object-fit: contain; position: absolute;
+    inset: 0; margin: auto; transition: opacity .25s; }
+  #viewer .stage img.blur { filter: blur(12px); transform: scale(1.02); }
+  #viewer .nav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: 52px; height: 52px;
+    border-radius: 50%; border: 0; cursor: pointer; background: rgba(0,0,0,.35); color: #fff; display: grid; place-items: center;
+    transition: background .2s, opacity .25s; }
+  #viewer .nav:hover { background: rgba(255,255,255,.18); }
+  #viewer .prev { left: 14px; } #viewer .next { right: 14px; }
+  #viewer .info { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 18px 20px;
+    padding-bottom: max(18px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0,0,0,.7));
+    color: #e9edf3; font-size: .9rem; transition: opacity .25s; }
+  #viewer .info .caption { font-size: 1rem; margin-bottom: 2px; }
+  #viewer .info .date { color: #aab3c2; }
+  #viewer.idle .bar, #viewer.idle .info, #viewer.idle .nav { opacity: 0; }
+  #viewer.idle { cursor: none; }
+  .spinner { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255,255,255,.2); border-top-color: #fff;
+    animation: spin .8s linear infinite; z-index: 1; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (max-width: 640px) { #viewer .nav { display: none; } }
+</style>
+</head>
+<body>
+
+<section id="lock">
+  <form class="card" id="lockform" autocomplete="off">
+    <div class="icon">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+    </div>
+    <h1>Private album</h1>
+    <p>Please enter the password you were given.</p>
+    <input type="password" id="pw" placeholder="Password" autofocus aria-label="Password">
+    <label><input type="checkbox" id="remember"> Remember on this device</label>
+    <button class="go" id="go" type="submit">Open album</button>
+    <div id="error" role="alert"></div>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <header class="top">
+    <div class="titles">
+      <h1 id="title"></h1>
+      <div class="meta" id="meta"></div>
+    </div>
+    <button class="iconbtn" id="logout" title="Forget password on this device">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      Lock
+    </button>
+  </header>
+  <main>
+    <p class="subtitle" id="subtitle" hidden></p>
+    <div id="grid"></div>
+  </main>
+  <footer>Encrypted album · decrypted in your browser</footer>
+</div>
+
+<div id="viewer" hidden aria-modal="true" role="dialog">
+  <div class="bar">
+    <button class="vbtn" id="v-close" title="Close (Esc)">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <div class="count" id="v-count"></div>
+    <a class="vbtn" id="v-download" title="Download">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+    </a>
+    <button class="vbtn" id="v-full" title="Full screen (F)">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+    </button>
+  </div>
+  <div class="stage" id="v-stage"><div class="spinner" id="v-spin"></div></div>
+  <button class="nav prev" id="v-prev" title="Previous (←)">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
+  </button>
+  <button class="nav next" id="v-next" title="Next (→)">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+  </button>
+  <div class="info"><div class="caption" id="v-caption"></div><div class="date" id="v-date"></div></div>
+</div>
+
+<script>
+"use strict";
+const PARAMS = /*__PARAMS__*/null;
+const STORE_KEY = `album-key:${PARAMS.slug}:${PARAMS.salt}`;
+const $ = (id) => document.getElementById(id);
+const b64d = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const b64e = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+
+let key = null, album = null;
+
+// ------------------------------------------------------------- crypto ----
+async function deriveKey(password) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", hash: "SHA-256", salt: b64d(PARAMS.salt), iterations: PARAMS.iterations },
+    base, { name: "AES-GCM", length: 256 }, true, ["decrypt"]);
+}
+async function fetchDecrypt(url, cache = "force-cache") {
+  // picture files never change (new id per picture); the manifest does
+  const res = await fetch(url, { cache });
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+  const buf = await res.arrayBuffer();
+  return crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, key, buf.slice(12));
+}
+async function blobUrl(url) {
+  return URL.createObjectURL(new Blob([await fetchDecrypt(url)], { type: "image/jpeg" }));
+}
+
+// --------------------------------------------------------------- lock ----
+// returns true (unlocked), false (wrong password); throws on other problems
+async function tryUnlock(k) {
+  key = k;
+  let plain;
+  try {
+    plain = await fetchDecrypt("manifest.bin", "no-cache");
+  } catch (e) {
+    key = null;
+    if (e.name === "OperationError") return false;   // AES-GCM authentication failed
+    throw e;
+  }
+  album = JSON.parse(new TextDecoder().decode(plain));
+  return true;
+}
+
+function environmentProblem() {
+  if (location.protocol === "file:")
+    return "This page cannot be opened as a local file. Run: python3 _albums/album.py serve";
+  if (!window.crypto || !crypto.subtle)
+    return "Your browser blocks decryption here: open the page via https:// (or http://localhost).";
+  return null;
+}
+
+$("lockform").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const pw = $("pw").value;
+  if (!pw) return;
+  const problem = environmentProblem();
+  if (problem) { $("error").textContent = problem; return; }
+  $("go").disabled = true; $("go").textContent = "Unlocking…"; $("error").textContent = "";
+  try {
+    const k = await deriveKey(pw);
+    if (await tryUnlock(k)) {
+      const raw = b64e(await crypto.subtle.exportKey("raw", k));
+      sessionStorage.setItem(STORE_KEY, raw);
+      if ($("remember").checked) localStorage.setItem(STORE_KEY, raw);
+      showAlbum();
+    } else {
+      $("error").textContent = "Wrong password, please try again.";
+      $("lockform").classList.remove("shake"); void $("lockform").offsetWidth; $("lockform").classList.add("shake");
+      $("pw").select();
+    }
+  } catch (e) {
+    console.error(e);
+    $("error").textContent = `Could not load the album (${e.message}). Please try again later.`;
+  }
+  $("go").disabled = false; $("go").textContent = "Open album";
+});
+
+$("logout").addEventListener("click", () => {
+  sessionStorage.removeItem(STORE_KEY); localStorage.removeItem(STORE_KEY);
+  location.reload();
+});
+
+(async () => {
+  const problem = environmentProblem();
+  if (problem) { $("error").textContent = problem; return; }
+  const stored = sessionStorage.getItem(STORE_KEY) || localStorage.getItem(STORE_KEY);
+  if (stored) {
+    try {
+      const k = await crypto.subtle.importKey("raw", b64d(stored), "AES-GCM", true, ["decrypt"]);
+      if (await tryUnlock(k)) return showAlbum();
+      sessionStorage.removeItem(STORE_KEY); localStorage.removeItem(STORE_KEY);
+    } catch (e) { console.error(e); }
+  }
+  $("pw").focus();
+})();
+
+// ------------------------------------------------------------ gallery ----
+const fmtDay = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+const fmtFull = new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "short" });
+const fmtMonth = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
+const thumbs = new Map();   // id -> object URL
+
+function showAlbum() {
+  $("lock").hidden = true; $("app").hidden = false;
+  document.title = album.title;
+  $("title").textContent = album.title;
+  if (album.subtitle) { $("subtitle").textContent = album.subtitle; $("subtitle").hidden = false; }
+  const ps = album.photos;
+  let span = "";
+  if (ps.length) {
+    const dates = ps.map((p) => new Date(p.date)).sort((a, b) => a - b);
+    const a = fmtMonth.format(dates[0]), b = fmtMonth.format(dates[dates.length - 1]);
+    span = " · " + (a === b ? a : `${a} – ${b}`);
+  }
+  $("meta").textContent = `${ps.length} ${ps.length === 1 ? "photo" : "photos"}${span}`;
+  layout();
+  let w = innerWidth;
+  addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; layout(); } });
+  if (location.hash.startsWith("#p")) {
+    const i = ps.findIndex((p) => "#p" + p.id === location.hash);
+    if (i >= 0) openViewer(i);
+  }
+}
+
+const observer = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    observer.unobserve(e.target);
+    loadThumb(e.target);
+  }
+}, { rootMargin: "600px 0px" });
+
+async function loadThumb(tile) {
+  const id = tile.dataset.id;
+  try {
+    if (!thumbs.has(id)) thumbs.set(id, await blobUrl(`d/${id}.t`));
+    const img = tile.querySelector("img");
+    img.onload = () => { img.classList.add("loaded"); tile.querySelector(".shimmer")?.remove(); };
+    img.src = thumbs.get(id);
+  } catch (e) { console.error(e); }
+}
+
+function layout() {
+  const grid = $("grid");
+  grid.innerHTML = "";
+  const width = grid.clientWidth;
+  const target = width < 640 ? 130 : width < 1100 ? 200 : 240, gap = 4;
+  const days = new Map();
+  album.photos.forEach((p, i) => {
+    const d = p.date.slice(0, 10);
+    if (!days.has(d)) days.set(d, []);
+    days.get(d).push(i);
+  });
+  for (const [day, idxs] of days) {
+    const sec = document.createElement("section");
+    sec.className = "day";
+    const h = document.createElement("h2");
+    h.textContent = fmtDay.format(new Date(day + "T12:00:00"));
+    sec.append(h);
+    let row = [], ratio = 0;
+    const flush = (last) => {
+      const avail = width - gap * (row.length - 1);
+      const height = last ? Math.min(target, avail / ratio) : avail / ratio;
+      const el = document.createElement("div");
+      el.className = "row";
+      for (const i of row) {
+        const p = album.photos[i];
+        const t = document.createElement("button");
+        t.className = "tile"; t.dataset.id = p.id;
+        t.style.width = `${Math.floor((p.w / p.h) * height)}px`; t.style.height = `${Math.floor(height)}px`;
+        t.setAttribute("aria-label", p.caption || `Photo ${i + 1}`);
+        t.innerHTML = '<div class="shimmer"></div><img alt="">';
+        t.addEventListener("click", () => openViewer(i));
+        el.append(t);
+        if (thumbs.has(p.id)) loadThumb(t); else observer.observe(t);
+      }
+      sec.append(el);
+      row = []; ratio = 0;
+    };
+    for (const i of idxs) {
+      const p = album.photos[i];
+      row.push(i); ratio += p.w / p.h;
+      if (ratio * target + gap * (row.length - 1) >= width) flush(false);
+    }
+    if (row.length) flush(true);
+    grid.append(sec);
+  }
+}
+
+// ------------------------------------------------------------- viewer ----
+const fulls = new Map();   // id -> Promise<object URL>, small LRU
+let cur = -1, idleTimer = null;
+
+function getFull(id) {
+  if (fulls.has(id)) { const v = fulls.get(id); fulls.delete(id); fulls.set(id, v); return v; }
+  const pr = blobUrl(`d/${id}.f`);
+  fulls.set(id, pr);
+  while (fulls.size > 12) {
+    const [oldId, oldPr] = fulls.entries().next().value;
+    fulls.delete(oldId); oldPr.then((u) => URL.revokeObjectURL(u)).catch(() => {});
+  }
+  return pr;
+}
+
+async function show(i) {
+  const n = album.photos.length;
+  cur = (i + n) % n;
+  const p = album.photos[cur];
+  history.replaceState(null, "", "#p" + p.id);
+  $("v-count").textContent = `${cur + 1} / ${n}`;
+  $("v-caption").textContent = p.caption || "";
+  $("v-date").textContent = fmtFull.format(new Date(p.date));
+  const stage = $("v-stage");
+  stage.querySelectorAll("img").forEach((im) => im.remove());
+  const dl = $("v-download");
+  dl.removeAttribute("href");
+  $("v-spin").hidden = false;
+  if (thumbs.has(p.id)) {
+    const prev = new Image(); prev.src = thumbs.get(p.id); prev.className = "blur"; stage.append(prev);
+  } else {
+    blobUrl(`d/${p.id}.t`).then((u) => thumbs.set(p.id, u)).catch(() => {});
+  }
+  const mine = cur;
+  try {
+    const url = await getFull(p.id);
+    if (mine !== cur) return;
+    const img = new Image();
+    img.alt = p.caption || "";
+    img.onload = () => {
+      if (mine !== cur) return;
+      stage.querySelectorAll("img").forEach((im) => im.remove());
+      stage.append(img); $("v-spin").hidden = true;
+    };
+    img.src = url;
+    dl.href = url; dl.download = p.name;
+  } catch (e) { console.error(e); $("v-spin").hidden = true; }
+  // preload neighbours
+  [cur + 1, cur - 1].forEach((j) => getFull(album.photos[(j + n) % n].id).catch(() => {}));
+}
+
+function openViewer(i) {
+  $("viewer").hidden = false;
+  document.body.style.overflow = "hidden";
+  show(i); poke();
+}
+function closeViewer() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  $("viewer").hidden = true;
+  document.body.style.overflow = "";
+  history.replaceState(null, "", location.pathname + location.search);
+  const tile = document.querySelector(`.tile[data-id="${album.photos[cur].id}"]`);
+  if (tile) { tile.scrollIntoView({ block: "nearest" }); tile.focus({ preventScroll: true }); }
+  cur = -1;
+}
+function poke() {
+  $("viewer").classList.remove("idle");
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => $("viewer").classList.add("idle"), 2500);
+}
+
+$("v-close").onclick = closeViewer;
+$("v-prev").onclick = () => show(cur - 1);
+$("v-next").onclick = () => show(cur + 1);
+$("v-full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : $("viewer").requestFullscreen?.();
+$("viewer").addEventListener("mousemove", poke);
+$("v-stage").addEventListener("click", (e) => {
+  if (e.target === $("v-stage")) closeViewer();
+});
+addEventListener("keydown", (e) => {
+  if ($("viewer").hidden) return;
+  if (e.key === "ArrowRight") show(cur + 1);
+  else if (e.key === "ArrowLeft") show(cur - 1);
+  else if (e.key === "Escape" && !document.fullscreenElement) closeViewer();
+  else if (e.key === "f") $("v-full").click();
+  else return;
+  poke();
+});
+let touchX = null, touchY = null;
+$("viewer").addEventListener("touchstart", (e) => { touchX = e.touches[0].clientX; touchY = e.touches[0].clientY; poke(); }, { passive: true });
+$("viewer").addEventListener("touchend", (e) => {
+  if (touchX === null) return;
+  const dx = e.changedTouches[0].clientX - touchX, dy = e.changedTouches[0].clientY - touchY;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) show(cur + (dx < 0 ? 1 : -1));
+  else if (dy > 90 && Math.abs(dy) > Math.abs(dx)) closeViewer();
+  touchX = null;
+});
+</script>
+</body>
+</html>
